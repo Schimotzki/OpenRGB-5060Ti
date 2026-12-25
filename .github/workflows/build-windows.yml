@@ -53,12 +53,16 @@ jobs:
           if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
           windeployqt --no-patchqt --no-quick-import --no-translations --no-system-d3d-compiler --no-compiler-runtime --no-opengl-sw --no-network .\release\
           if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
-          copy /Y "%Qt6_DIR%\bin\Qt6Core5Compat.dll" .\release\
-          if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
-          copy /Y "%Qt6_DIR%\bin\Qt6OpenGL.dll" .\release\
-          if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
-          if exist .\release\*.qm del /Q .\release\*.qm
-          move "release" "OpenRGB Windows 64-bit"
+
+      - name: Package extra Qt DLLs and rename output
+        shell: pwsh
+        run: |
+          $qtBin = Split-Path -Parent (Get-Command qmake).Source
+          Write-Host "Detected Qt bin dir: $qtBin"
+          Copy-Item -Force (Join-Path $qtBin "Qt6Core5Compat.dll") ".\release\"
+          Copy-Item -Force (Join-Path $qtBin "Qt6OpenGL.dll") ".\release\"
+          Remove-Item -Force -ErrorAction SilentlyContinue ".\release\*.qm"
+          Move-Item -Path ".\release" -Destination ".\OpenRGB Windows 64-bit"
 
       - name: Verify build output
         shell: pwsh
