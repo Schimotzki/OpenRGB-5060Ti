@@ -1,0 +1,90 @@
+name: Build OpenRGB Windows 64-bit (RTX 5060 Ti Ultra W OC)
+
+on:
+  push:
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+jobs:
+  build-windows-64:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ensure release_1.1 tag exists
+        shell: pwsh
+        run: |
+          git rev-parse --verify release_1.1 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            git tag release_1.1 HEAD~1
+          }
+
+      - name: Install Qt 6.8.3 (MSVC 2022 64-bit)
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          host: 'windows'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+          modules: 'qt5compat'
+
+      - name: Install jom
+        shell: pwsh
+        run: |
+          choco install jom -y --no-progress
+
+      - name: Setup MSVC 2022 x64 environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure and build OpenRGB
+        shell: cmd
+        run: |
+          qmake OpenRGB.pro CONFIG-=debug_and_release CONFIG+=release
+          if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
+          jom
+          if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
+          windeployqt --no-patchqt --no-quick-import --no-translations --no-system-d3d-compiler --no-compiler-runtime --no-opengl-sw --no-network .\release\
+          if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
+          copy /Y "%Qt6_DIR%\bin\Qt6Core5Compat.dll" .\release\
+          if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
+          copy /Y "%Qt6_DIR%\bin\Qt6OpenGL.dll" .\release\
+          if %ERRORLEVEL% NEQ 0 exit /b %ERRORLEVEL%
+          if exist .\release\*.qm del /Q .\release\*.qm
+          move "release" "OpenRGB Windows 64-bit"
+
+      - name: Verify build output
+        shell: pwsh
+        run: |
+          $dir = "OpenRGB Windows 64-bit"
+          $required = @(
+            "OpenRGB.exe",
+            "PawnIOLib.dll",
+            "hidapi-hotplug.dll",
+            "libusb-1.0.dll",
+            "SmbusPIIX4.bin",
+            "Qt6Core.dll",
+            "Qt6Core5Compat.dll",
+            "Qt6OpenGL.dll"
+          )
+          foreach ($f in $required) {
+            if (-not (Test-Path (Join-Path $dir $f))) {
+              Write-Error "Missing required output file: $f"
+              exit 1
+            }
+          }
+          Get-ChildItem $dir | Select-Object Name, Length | Format-Table -AutoSize
+
+      - name: Upload Windows 64-bit artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: OpenRGB_Windows_64_RTX5060Ti
+          path: OpenRGB Windows 64-bit
+          retention-days: 30
