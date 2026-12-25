@@ -84,6 +84,25 @@ jobs:
               exit 1
             }
           }
+          $exeBytes = [System.IO.File]::ReadAllBytes((Join-Path $dir "OpenRGB.exe"))
+          foreach ($res in @("org.openrgb.OpenRGB.png", "OpenRGBMonochrome.png", "OpenRGB.ttf")) {
+            $needle = [System.Text.Encoding]::BigEndianUnicode.GetBytes($res)
+            $found = $false
+            for ($i = 0; $i -le $exeBytes.Length - $needle.Length; $i++) {
+              if ($exeBytes[$i] -eq $needle[0]) {
+                $match = $true
+                for ($j = 1; $j -lt $needle.Length; $j++) {
+                  if ($exeBytes[$i + $j] -ne $needle[$j]) { $match = $false; break }
+                }
+                if ($match) { $found = $true; break }
+              }
+            }
+            if (-not $found) {
+              Write-Error "Missing compiled Qt resource inside OpenRGB.exe: $res"
+              exit 1
+            }
+            Write-Host "Verified embedded Qt resource: $res"
+          }
           Get-ChildItem $dir | Select-Object Name, Length | Format-Table -AutoSize
 
       - name: Upload Windows 64-bit artifact
